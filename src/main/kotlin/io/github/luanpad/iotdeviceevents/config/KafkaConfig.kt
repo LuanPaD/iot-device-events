@@ -1,7 +1,6 @@
 package io.github.luanpad.iotdeviceevents.config
 
 import io.github.luanpad.iotdeviceevents.domain.DeviceEvent
-import io.github.luanpad.iotdeviceevents.domain.InvalidDeviceEventException
 import io.github.luanpad.iotdeviceevents.observability.EventMetrics
 import io.github.luanpad.iotdeviceevents.processing.DeadLetterReason
 import org.apache.kafka.clients.admin.NewTopic
@@ -13,7 +12,6 @@ import org.springframework.boot.kafka.autoconfigure.DefaultKafkaConsumerFactoryC
 import org.springframework.boot.kafka.autoconfigure.DefaultKafkaProducerFactoryCustomizer
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.kafka.config.TopicBuilder
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory
 import org.springframework.kafka.core.DefaultKafkaProducerFactory
@@ -87,7 +85,8 @@ class KafkaConfig(private val properties: AppProperties) {
      *
      * Bloqueante de propósito: preserva a ordem dos eventos de cada câmera na partição.
      * Erros que não se resolvem tentando de novo (mensagem ilegível, evento inválido,
-     * violação de constraint) vão direto para a DLT, sem retentativas.
+     * violação de constraint) vão direto para a DLT, sem retentativas: a lista vem de
+     * [DeadLetterReason], a mesma classificação usada nas métricas.
      */
     @Bean
     fun kafkaErrorHandler(kafkaTemplate: KafkaTemplate<*, *>, metrics: EventMetrics): DefaultErrorHandler {
@@ -96,14 +95,26 @@ class KafkaConfig(private val properties: AppProperties) {
         }
         val recoverer = ConsumerRecordRecoverer { record, exception ->
             val reason = DeadLetterReason.of(exception)
-            log.warn(
-                "Mensagem enviada para a DLT: motivo={}, chave={}, partição={}, offset={}",
-                reason.tag,
-                record.key(),
-                record.partition(),
-                record.offset(),
-                exception,
-            )
+            when (reason) {
+                // Conteúdo inválido vindo do produtor: o motivo basta, sem stack trace.
+                DeadLetterReason.DESERIALIZATION, DeadLetterReason.VALIDATION -> log.warn(
+                    "Mensagem enviada para a DLT: motivo={}, chave={}, partição={}, offset={}, detalhe={}",
+                    reason.tag,
+                    record.key(),
+                    record.partition(),
+                    record.offset(),
+                    reason.detail(exception),
+                )
+                // Falha da plataforma: precisa do stack trace para investigar.
+                DeadLetterReason.DATA_INTEGRITY, DeadLetterReason.RETRIES_EXHAUSTED -> log.error(
+                    "Mensagem enviada para a DLT: motivo={}, chave={}, partição={}, offset={}",
+                    reason.tag,
+                    record.key(),
+                    record.partition(),
+                    record.offset(),
+                    exception,
+                )
+            }
             deadLetterPublisher.accept(record, exception)
             metrics.eventDeadLettered(reason)
         }
@@ -114,20 +125,23 @@ class KafkaConfig(private val properties: AppProperties) {
             maxInterval = retry.maxInterval.toMillis()
         }
         return DefaultErrorHandler(recoverer, backOff).apply {
-            addNotRetryableExceptions(
-                InvalidDeviceEventException::class.java,
-                DataIntegrityViolationException::class.java,
-            )
+            addNotRetryableExceptions(*DeadLetterReason.notRetryableExceptions.toTypedArray())
             setRetryListeners(
                 RetryListener { record, exception, attempt ->
-                    metrics.deliveryRetried()
-                    log.warn(
-                        "Falha ao processar (tentativa {}): chave={}, offset={}, erro={}",
-                        attempt,
-                        record.key(),
-                        record.offset(),
-                        exception?.message,
-                    )
+                    // O listener também é chamado na falha que vai direto para a DLT e na última
+                    // tentativa: só conta e registra quando de fato haverá uma nova tentativa.
+                    val reason = exception?.let(DeadLetterReason::of) ?: return@RetryListener
+                    if (reason.retryable && attempt <= retry.maxRetries) {
+                        metrics.deliveryRetried()
+                        log.warn(
+                            "Falha ao processar, nova tentativa em breve ({} de {}): chave={}, offset={}, erro={}",
+                            attempt,
+                            retry.maxRetries,
+                            record.key(),
+                            record.offset(),
+                            reason.detail(exception),
+                        )
+                    }
                 },
             )
         }
