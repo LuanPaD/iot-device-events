@@ -29,12 +29,18 @@ spring:
     listener:
       # Uma thread por partição do tópico.
       concurrency: 3
+  web:
+    # Mensagens de validação em português, qualquer que seja o idioma do servidor.
+    locale: pt_BR
+    locale-resolver: fixed
 
 springdoc:
   api-docs:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
+  # Cada endpoint documenta só as respostas que pode devolver (sem herdar todas do ControllerAdvice).
+  override-with-generic-response: false
 
 app:
   kafka:
@@ -51,3 +57,10 @@ app:
     publish-timeout: 10s
     max-clock-skew: 5m
     max-event-age: 30d
+  health:
+    # Sem nenhum evento nesse intervalo, a câmera aparece como OFFLINE.
+    offline-after: 15m
+    weak-signal-dbm: -110
+    high-temperature-celsius: 70
+    overheating-celsius: 85
+    sd-card-full-percent: 95

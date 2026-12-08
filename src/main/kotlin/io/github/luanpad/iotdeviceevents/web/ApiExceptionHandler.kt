@@ -2,7 +2,10 @@ package io.github.luanpad.iotdeviceevents.web
 
 import io.github.luanpad.iotdeviceevents.domain.InvalidDeviceEventException
 import io.github.luanpad.iotdeviceevents.ingestion.EventPublishingException
+import io.github.luanpad.iotdeviceevents.query.DeviceNotFoundException
+import io.github.luanpad.iotdeviceevents.query.InvalidQueryException
 import org.slf4j.LoggerFactory
+import org.springframework.beans.TypeMismatchException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
@@ -13,8 +16,10 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.context.request.WebRequest
 import org.springframework.web.method.annotation.HandlerMethodValidationException
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler
 import tools.jackson.core.JacksonException
+import java.time.Instant
 
 /** Erros no formato Problem Details (RFC 9457), com a lista de problemas em `errors`. */
 @RestControllerAdvice
@@ -35,6 +40,35 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
             .header(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS)
             .body(body)
+    }
+
+    @ExceptionHandler(DeviceNotFoundException::class)
+    fun handleDeviceNotFound(ex: DeviceNotFoundException): ProblemDetail =
+        problem(HttpStatus.NOT_FOUND, "Câmera não encontrada", "Nenhum evento da câmera ${ex.deviceId} foi recebido.")
+
+    @ExceptionHandler(InvalidQueryException::class)
+    fun handleInvalidQuery(ex: InvalidQueryException): ProblemDetail =
+        problem(HttpStatus.BAD_REQUEST, "Consulta inválida", ex.message ?: "Parâmetros de consulta inválidos.")
+
+    /** Parâmetro que não converte para o tipo esperado (ex.: status=BROKEN, from=08/12/2026). */
+    override fun handleTypeMismatch(
+        ex: TypeMismatchException,
+        headers: HttpHeaders,
+        status: HttpStatusCode,
+        request: WebRequest,
+    ): ResponseEntity<Any>? {
+        val name = (ex as? MethodArgumentTypeMismatchException)?.name ?: ex.propertyName
+        val requiredType = ex.requiredType
+        val detail = buildString {
+            append("Valor inválido para '$name': '${ex.value}'.")
+            if (requiredType?.isEnum == true) {
+                append(" Valores aceitos: ${requiredType.enumConstants.joinToString(", ")}.")
+            }
+            if (requiredType == Instant::class.java) {
+                append(" Use o formato ISO-8601, ex.: 2026-12-08T12:00:00Z.")
+            }
+        }
+        return handleExceptionInternal(ex, problem(status, "Parâmetro inválido", detail), headers, status, request)
     }
 
     override fun handleHttpMessageNotReadable(
