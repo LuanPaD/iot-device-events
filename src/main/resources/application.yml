@@ -21,6 +21,14 @@ spring:
         max.block.ms: 3000
         request.timeout.ms: 3000
         delivery.timeout.ms: 6000
+    consumer:
+      group-id: device-event-processor
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # O deserializer do valor (JSON protegido por ErrorHandlingDeserializer) é configurado em KafkaConfig.
+    listener:
+      # Uma thread por partição do tópico.
+      concurrency: 3
 
 springdoc:
   api-docs:
@@ -34,6 +42,11 @@ app:
       device-events: device-events
       partitions: 3
       replicas: 1
+    retry:
+      max-retries: 3
+      initial-interval: 500ms
+      multiplier: 2.0
+      max-interval: 5s
   ingestion:
     publish-timeout: 10s
     max-clock-skew: 5m
