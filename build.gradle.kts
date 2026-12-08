@@ -78,8 +78,9 @@ springBoot {
 
 tasks.withType<Test> {
     useJUnitPlatform()
-    // MockK e Mockito anexam um agente em tempo de execução; a flag evita o aviso do JDK 21+.
-    jvmArgs("-XX:+EnableDynamicAgentLoading")
+    // MockK e Mockito anexam um agente em tempo de execução. A primeira flag evita o aviso do
+    // JDK 21+; a segunda, o aviso do CDS quando o agente estende o classpath de boot.
+    jvmArgs("-XX:+EnableDynamicAgentLoading", "-Xshare:off")
     testLogging {
         events("passed", "skipped", "failed")
         exceptionFormat = TestExceptionFormat.FULL
