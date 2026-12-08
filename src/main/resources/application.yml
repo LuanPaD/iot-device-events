@@ -104,3 +104,9 @@ app:
     high-temperature-celsius: 70
     overheating-celsius: 85
     sd-card-full-percent: 95
+  # Câmeras simuladas enviando eventos para a própria API. Desligado por padrão; o docker compose liga.
+  simulator:
+    enabled: false
+    devices: 12
+    interval: 2s
+    initial-delay: 10s

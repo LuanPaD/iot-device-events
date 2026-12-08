@@ -10,6 +10,7 @@ data class AppProperties(
     val kafka: Kafka = Kafka(),
     val ingestion: Ingestion = Ingestion(),
     val health: Health = Health(),
+    val simulator: Simulator = Simulator(),
 ) {
 
     data class Kafka(
@@ -58,4 +59,16 @@ data class AppProperties(
             sdCardFullPercent = sdCardFullPercent,
         )
     }
+
+    /** Câmeras simuladas para demonstração (ligado no docker compose). */
+    data class Simulator(
+        val enabled: Boolean = false,
+        /** API que recebe os eventos. Sem valor, a própria aplicação, na porta em que subiu. */
+        val baseUrl: String? = null,
+        val devices: Int = 12,
+        /** A cada intervalo, cada câmera decide se envia um evento de segurança ou um relatório de saúde. */
+        val interval: Duration = Duration.ofSeconds(2),
+        /** Espera entre a subida da aplicação e o primeiro envio. */
+        val initialDelay: Duration = Duration.ofSeconds(10),
+    )
 }

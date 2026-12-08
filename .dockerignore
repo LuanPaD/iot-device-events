@@ -1,0 +1,15 @@
+# Só o necessário para compilar: código, scripts e wrapper do Gradle.
+.git
+.github
+.gradle
+.idea
+.vscode
+build
+out
+http
+*.iml
+*.log
+.env
+docker-compose.yml
+observability
+README.md
