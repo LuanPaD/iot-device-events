@@ -1,0 +1,12 @@
+spring:
+  application:
+    name: iot-device-events
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: jdbc:postgresql://localhost:5432/iot_events
+    username: iot
+    password: iot
+  kafka:
+    bootstrap-servers: localhost:9092
