@@ -69,6 +69,13 @@ kotlin {
     }
 }
 
+springBoot {
+    // Nome e versão do artefato em /actuator/info. Sem o horário, para não invalidar o cache do build.
+    buildInfo {
+        excludes = setOf("time")
+    }
+}
+
 tasks.withType<Test> {
     useJUnitPlatform()
     // MockK e Mockito anexam um agente em tempo de execução; a flag evita o aviso do JDK 21+.

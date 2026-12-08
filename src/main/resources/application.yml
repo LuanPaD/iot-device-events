@@ -26,7 +26,12 @@ spring:
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       # O deserializer do valor (JSON protegido por ErrorHandlingDeserializer) é configurado em KafkaConfig.
+    template:
+      # Coloca o trace da requisição HTTP nos headers da mensagem (traceparent)...
+      observation-enabled: true
     listener:
+      # ...e o consumer continua o mesmo trace: o traceId do POST aparece no log do processamento.
+      observation-enabled: true
       # Uma thread por partição do tópico.
       concurrency: 3
   web:
@@ -41,6 +46,41 @@ springdoc:
     path: /swagger-ui.html
   # Cada endpoint documenta só as respostas que pode devolver (sem herdar todas do ControllerAdvice).
   override-with-generic-response: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics, prometheus
+  endpoint:
+    health:
+      # Liveness e readiness ficam em /actuator/health/liveness e /readiness.
+      # Detalhes abertos por ser um projeto de demonstração; em produção: when-authorized.
+      show-details: always
+  info:
+    java:
+      enabled: true
+    os:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        # Histograma para calcular p95/p99 da API no Prometheus/Grafana.
+        "[http.server.requests]": true
+  tracing:
+    sampling:
+      # Sem exportador configurado: o trace aparece nos logs e atravessa o Kafka nos headers.
+      probability: 1.0
+
+logging:
+  pattern:
+    # traceId/spanId do Micrometer Tracing e câmera/evento que o consumer coloca no MDC.
+    correlation: "[%X{traceId:-},%X{spanId:-}] [%X{deviceId:-},%X{eventId:-}] "
+  level:
+    # Os clientes Kafka imprimem toda a configuração em INFO a cada conexão.
+    org.apache.kafka: WARN
 
 app:
   kafka:
