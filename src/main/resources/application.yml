@@ -10,3 +10,31 @@ spring:
     password: iot
   kafka:
     bootstrap-servers: localhost:9092
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        linger.ms: 5
+        compression.type: lz4
+        # Falha rápido com o Kafka fora do ar: a API responde 503 e a câmera reenvia depois.
+        max.block.ms: 3000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 6000
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+app:
+  kafka:
+    topics:
+      device-events: device-events
+      partitions: 3
+      replicas: 1
+  ingestion:
+    publish-timeout: 10s
+    max-clock-skew: 5m
+    max-event-age: 30d
